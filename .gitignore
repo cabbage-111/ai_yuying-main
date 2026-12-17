@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+
+# env
+.env
+
+# logs
+*.log
+logs/
+
+# node/python
+node_modules/
+.venv/
+__pycache__/
+
+# build artifacts
+dist/
+build/
+.pytest_cache/
+services/api-gateway/data/*.sqlite3*
+.models/
+.DS_Store
+.env
+__pycache__/
+node_modules/

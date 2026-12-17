@@ -1,0 +1,99 @@
+"""Local Expert Echo routes. A random browser secret scopes each interview."""
+import hashlib
+import json
+import re
+import sqlite3
+import uuid
+from contextlib import closing
+from datetime import datetime, timezone
+
+PROJECTS = {"ve-bo", "ad", "training"}
+
+
+def build_plan(outline):
+    if not isinstance(outline, list) or not outline:
+        raise ValueError("outline required")
+    turns = []
+    for item in outline:
+        if not isinstance(item, dict):
+            raise ValueError("invalid question")
+        follow = item.get("follow")
+        if not isinstance(follow, list) or len(follow) != 2:
+            raise ValueError("two follow-ups required")
+        group = [item.get("question"), *follow]
+        if any(not isinstance(q, str) or not q.strip() for q in group):
+            raise ValueError("empty question")
+        if len({q.strip() for q in group}) != 3:
+            raise ValueError("duplicate follow-up")
+        turns.extend(group)
+    return {"turns": turns, "main_count": len(outline)}
+
+
+def handle(handler, project):
+    settings = handler.server.settings
+    handler._require_auth()
+    trace = handler._require_trace_id()
+    secret = handler.headers["Authorization"][7:]
+    if not re.fullmatch(r"[a-f0-9]{64}", secret):
+        handler._raise_api_error(401, "invalid interview key", trace)
+    if project not in PROJECTS:
+        handler._raise_api_error(404, "unknown project", trace)
+    if settings.rel_db_driver != "sqlite" or settings.sqlite_path == ":memory:":
+        handler._raise_api_error(503, "file-backed sqlite required", trace)
+    key = hashlib.sha256(secret.encode()).hexdigest()
+    if int(handler.headers.get("Content-Length", 0)) > 65536:
+        handler._raise_api_error(413, "answer too long", trace)
+    post = handler.command == "POST"
+    data = handler._read_json(True) if post else {}
+    action = data.get("action")
+    with closing(sqlite3.connect(settings.sqlite_path)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("""CREATE TABLE IF NOT EXISTS interviews (
+            owner TEXT, project TEXT, call_id TEXT UNIQUE REFERENCES calls(call_id),
+            questions TEXT, answers TEXT, PRIMARY KEY(owner, project))""")
+        def load():
+            return db.execute("""SELECT call_id, questions, answers, created_at, ended_at
+                FROM interviews JOIN calls USING(call_id) WHERE owner=? AND project=?""",
+                              (key, project)).fetchone()
+        row = load()
+        now = datetime.now(timezone.utc).isoformat()
+        if post and action == "start" and not row:
+            try:
+                plan = build_plan(data.get("outline"))
+            except ValueError as exc:
+                handler._raise_api_error(400, str(exc), trace)
+            cid = uuid.uuid4().hex
+            db.execute("""INSERT INTO calls
+                (call_id,trace_id,app_id,channel,mode,device_id,locale,created_at)
+                VALUES (?,?,?,'web','text_fallback',?,?,?)""",
+                       (cid, trace, settings.widget_app_id, key, settings.widget_locale, now))
+            db.execute("INSERT INTO interviews VALUES (?,?,?,?,?)",
+                       (key, project, cid, json.dumps(plan), "[]"))
+            row = load()
+        if not row:
+            handler._raise_api_error(404, "interview not found", trace)
+        plan = json.loads(row["questions"])
+        # Older sessions stored a flat list. Keep their answer indexes intact.
+        questions = plan if isinstance(plan, list) else plan["turns"]
+        main_count = None if isinstance(plan, list) else plan["main_count"]
+        answers = json.loads(row["answers"])
+        if post and action == "answer":
+            text = handler._require_string(data, "text", trace).strip()
+            if len(text) > 4000:
+                handler._raise_api_error(413, "answer too long", trace)
+            if row["ended_at"] or data.get("index") != len(answers) or len(answers) >= len(questions):
+                handler._raise_api_error(409, "refresh interview", trace)
+            answers.append({"text": text, "at": now})
+            db.execute("UPDATE interviews SET answers=? WHERE call_id=?",
+                       (json.dumps(answers), row["call_id"]))
+        elif post and action == "finish":
+            if not answers:
+                handler._raise_api_error(409, "answer required", trace)
+            db.execute("""UPDATE calls SET ended_at=?, status='ended', reason='user_hangup'
+                       WHERE call_id=? AND ended_at IS NULL""", (now, row["call_id"]))
+            row = load()
+        elif post and action != "start":
+            handler._raise_api_error(400, "invalid action", trace)
+        response = dict(row, questions=questions, answers=answers, main_count=main_count)
+    handler._send_json(200, response)

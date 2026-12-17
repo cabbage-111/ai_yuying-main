@@ -1,0 +1,458 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/events.schema.json",
+  "title": "Realtime WS Event Envelope",
+  "description": "Contract for client/server websocket events in MVP.",
+  "oneOf": [
+    { "$ref": "#/$defs/clientJoin" },
+    { "$ref": "#/$defs/webrtcOffer" },
+    { "$ref": "#/$defs/webrtcAnswer" },
+    { "$ref": "#/$defs/webrtcIce" },
+    { "$ref": "#/$defs/clientMute" },
+    { "$ref": "#/$defs/clientBargeIn" },
+    { "$ref": "#/$defs/clientEnd" },
+    { "$ref": "#/$defs/clientText" },
+    { "$ref": "#/$defs/clientAction" },
+    { "$ref": "#/$defs/serverJoined" },
+    { "$ref": "#/$defs/asrPartial" },
+    { "$ref": "#/$defs/asrFinal" },
+    { "$ref": "#/$defs/agentState" },
+    { "$ref": "#/$defs/agentTextDelta" },
+    { "$ref": "#/$defs/agentTextFinal" },
+    { "$ref": "#/$defs/ttsStart" },
+    { "$ref": "#/$defs/ttsEnd" },
+    { "$ref": "#/$defs/handoffRequest" },
+    { "$ref": "#/$defs/uiAction" },
+    { "$ref": "#/$defs/errorEvent" }
+  ],
+  "$defs": {
+    "baseEvent": {
+      "type": "object",
+      "required": ["type", "call_id", "trace_id", "ts_ms", "payload"],
+      "properties": {
+        "type": { "type": "string" },
+        "call_id": { "type": "string" },
+        "event_id": { "type": "string" },
+        "trace_id": { "type": "string" },
+        "ts_ms": { "type": "integer", "minimum": 0 },
+        "payload": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "clientJoin": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.join" },
+            "payload": {
+              "type": "object",
+              "required": ["room_id", "token"],
+              "properties": {
+                "room_id": { "type": "string" },
+                "token": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "webrtcOffer": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "webrtc.offer" },
+            "payload": {
+              "type": "object",
+              "required": ["sdp"],
+              "properties": {
+                "sdp": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "webrtcAnswer": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "webrtc.answer" },
+            "payload": {
+              "type": "object",
+              "required": ["sdp"],
+              "properties": {
+                "sdp": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "webrtcIce": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "webrtc.ice" },
+            "payload": {
+              "type": "object",
+              "required": ["candidate"],
+              "properties": {
+                "candidate": { "type": "string" },
+                "sdpMid": { "type": "string" },
+                "sdpMLineIndex": { "type": "integer" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "clientMute": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.mute" },
+            "payload": {
+              "type": "object",
+              "required": ["muted"],
+              "properties": {
+                "muted": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "clientBargeIn": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.barge_in" },
+            "payload": {
+              "type": "object",
+              "required": ["cancel_token"],
+              "properties": {
+                "cancel_token": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "clientEnd": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.end" },
+            "payload": {
+              "type": "object",
+              "required": ["reason"],
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "enum": ["user_hangup", "timeout", "handoff", "network_error", "server_error"]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "clientText": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.text" },
+            "payload": {
+              "type": "object",
+              "required": ["text"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "clientAction": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "properties": {
+            "type": { "const": "client.action" },
+            "payload": {
+              "type": "object",
+              "required": ["action_id"],
+              "properties": {
+                "action_id": { "type": "string", "minLength": 1 },
+                "label": { "type": "string" },
+                "value": { "type": "string" },
+                "meta": { "type": "object", "additionalProperties": true }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "serverJoined": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "server.joined" },
+            "payload": {
+              "type": "object",
+              "required": ["server_ts_ms", "session"],
+              "properties": {
+                "server_ts_ms": { "type": "integer", "minimum": 0 },
+                "session": {
+                  "type": "object",
+                  "required": ["session_id"],
+                  "properties": {
+                    "session_id": { "type": "string" }
+                  },
+                  "additionalProperties": true
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "asrPartial": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "asr.partial" },
+            "payload": {
+              "type": "object",
+              "required": ["text", "stability", "seq"],
+              "properties": {
+                "text": { "type": "string" },
+                "stability": { "type": "number", "minimum": 0, "maximum": 1 },
+                "seq": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "asrFinal": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "asr.final" },
+            "payload": {
+              "type": "object",
+              "required": ["text", "utterance_id", "seq"],
+              "properties": {
+                "text": { "type": "string", "minLength": 1 },
+                "utterance_id": { "type": "string" },
+                "seq": { "type": "integer", "minimum": 0 }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "agentState": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "agent.state" },
+            "payload": {
+              "type": "object",
+              "required": ["state"],
+              "properties": {
+                "state": { "type": "string", "enum": ["thinking", "speaking", "handoff"] },
+                "tool_name": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "agentTextDelta": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "agent.text.delta" },
+            "payload": {
+              "type": "object",
+              "required": ["msg_id", "delta"],
+              "properties": {
+                "msg_id": { "type": "string" },
+                "delta": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "agentTextFinal": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "agent.text.final" },
+            "payload": {
+              "type": "object",
+              "required": ["msg_id", "text"],
+              "properties": {
+                "msg_id": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "ttsStart": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "tts.start" },
+            "payload": {
+              "type": "object",
+              "required": ["msg_id"],
+              "properties": {
+                "msg_id": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "ttsEnd": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "tts.end" },
+            "payload": {
+              "type": "object",
+              "required": ["msg_id"],
+              "properties": {
+                "msg_id": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "handoffRequest": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "handoff.request" },
+            "payload": {
+              "type": "object",
+              "required": ["reason"],
+              "properties": {
+                "reason": { "type": "string" },
+                "channel_url": { "type": "string", "format": "uri" }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "uiAction": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "ui.action" },
+            "payload": {
+              "type": "object",
+              "required": ["actions"],
+              "properties": {
+                "message": { "type": "string" },
+                "actions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["action_id", "label", "kind", "value"],
+                    "properties": {
+                      "action_id": { "type": "string" },
+                      "label": { "type": "string" },
+                      "kind": { "type": "string", "enum": ["button", "form"] },
+                      "value": { "type": "string" },
+                      "meta": { "type": "object", "additionalProperties": true }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    },
+    "errorEvent": {
+      "allOf": [
+        { "$ref": "#/$defs/baseEvent" },
+        {
+          "required": ["event_id"],
+          "properties": {
+            "type": { "const": "error" },
+            "payload": {
+              "type": "object",
+              "required": ["code", "message", "retryable"],
+              "properties": {
+                "code": { "type": "string" },
+                "message": { "type": "string" },
+                "retryable": { "type": "boolean" },
+                "detail": { "type": "object", "additionalProperties": true }
+              },
+              "additionalProperties": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

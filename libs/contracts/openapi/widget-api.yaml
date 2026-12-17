@@ -1,0 +1,367 @@
+openapi: 3.0.3
+info:
+  title: AI Customer Service Widget API
+  version: 1.0.0-mvp
+  description: >
+    MVP contract for widget bootstrap, call lifecycle and feedback APIs.
+servers:
+  - url: https://api.example.com
+    description: Production placeholder
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: widget
+  - name: calls
+paths:
+  /v1/widget/config:
+    get:
+      tags: [widget]
+      summary: Get widget runtime config
+      operationId: getWidgetConfig
+      parameters:
+        - in: header
+          name: X-Trace-Id
+          required: true
+          schema:
+            type: string
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Widget config
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WidgetConfigResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+  /v1/calls:
+    post:
+      tags: [calls]
+      summary: Create a call session
+      operationId: createCall
+      parameters:
+        - in: header
+          name: X-Trace-Id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: Idempotency-Key
+          required: false
+          schema:
+            type: string
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCallRequest"
+      responses:
+        "200":
+          description: Call created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateCallResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+  /v1/calls/{call_id}/end:
+    post:
+      tags: [calls]
+      summary: End a call session (idempotent)
+      operationId: endCall
+      parameters:
+        - in: path
+          name: call_id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Trace-Id
+          required: true
+          schema:
+            type: string
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EndCallRequest"
+      responses:
+        "200":
+          description: Call ended
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EndCallResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+  /v1/calls/{call_id}/feedback:
+    post:
+      tags: [calls]
+      summary: Submit feedback for a finished call
+      operationId: submitCallFeedback
+      parameters:
+        - in: path
+          name: call_id
+          required: true
+          schema:
+            type: string
+        - in: header
+          name: X-Trace-Id
+          required: true
+          schema:
+            type: string
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequest"
+      responses:
+        "200":
+          description: Feedback accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackResponse"
+        "400":
+          $ref: "#/components/responses/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/ErrorResponse"
+        "403":
+          $ref: "#/components/responses/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/ErrorResponse"
+        "503":
+          $ref: "#/components/responses/ErrorResponse"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ErrorResponse:
+      description: API error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+  schemas:
+    WidgetConfigResponse:
+      type: object
+      required:
+        - trace_id
+        - app_id
+        - locale
+        - handoff_enabled
+      properties:
+        trace_id:
+          type: string
+        app_id:
+          type: string
+        locale:
+          type: string
+          example: zh-CN
+        handoff_enabled:
+          type: boolean
+        privacy_notice:
+          type: string
+        rtc:
+          type: object
+          required: [ice_servers]
+          properties:
+            ice_servers:
+              type: array
+              items:
+                $ref: "#/components/schemas/IceServer"
+    CreateCallRequest:
+      type: object
+      required:
+        - app_id
+        - channel
+        - mode
+        - user
+      properties:
+        app_id:
+          type: string
+        channel:
+          type: string
+          enum: [web]
+        mode:
+          type: string
+          enum: [voice, text_fallback]
+        user:
+          $ref: "#/components/schemas/UserContext"
+        client_capabilities:
+          type: object
+          properties:
+            webrtc:
+              type: boolean
+            vad_local:
+              type: boolean
+            captions:
+              type: boolean
+    CreateCallResponse:
+      type: object
+      required:
+        - call_id
+        - trace_id
+        - ws
+        - rtc
+      properties:
+        call_id:
+          type: string
+        trace_id:
+          type: string
+        ws:
+          type: object
+          required: [url, protocol, token]
+          properties:
+            url:
+              type: string
+            protocol:
+              type: string
+            token:
+              type: string
+        rtc:
+          type: object
+          required: [room_id, ice_servers]
+          properties:
+            room_id:
+              type: string
+            ice_servers:
+              type: array
+              items:
+                $ref: "#/components/schemas/IceServer"
+            sdp_semantics:
+              type: string
+              enum: [unified-plan]
+        ui:
+          type: object
+          properties:
+            privacy_notice_required:
+              type: boolean
+            handoff_enabled:
+              type: boolean
+    EndCallRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          enum: [user_hangup, timeout, handoff, network_error, server_error]
+    EndCallResponse:
+      type: object
+      required:
+        - call_id
+        - ended
+      properties:
+        call_id:
+          type: string
+        ended:
+          type: boolean
+        ended_at:
+          type: string
+          format: date-time
+    FeedbackRequest:
+      type: object
+      required:
+        - score
+      properties:
+        score:
+          type: integer
+          minimum: 1
+          maximum: 5
+        solved:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        comment:
+          type: string
+          maxLength: 500
+    FeedbackResponse:
+      type: object
+      required:
+        - call_id
+        - accepted
+      properties:
+        call_id:
+          type: string
+        accepted:
+          type: boolean
+    UserContext:
+      type: object
+      required: [device_id]
+      properties:
+        user_id:
+          type: string
+        device_id:
+          type: string
+        locale:
+          type: string
+          default: zh-CN
+    IceServer:
+      type: object
+      required: [urls]
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+        username:
+          type: string
+        credential:
+          type: string
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+        - retryable
+      properties:
+        code:
+          type: string
+          example: UPSTREAM_UNAVAILABLE
+        message:
+          type: string
+        retryable:
+          type: boolean
+        trace_id:
+          type: string
+        detail:
+          type: object
+          additionalProperties: true
