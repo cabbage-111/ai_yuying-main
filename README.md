@@ -1,70 +1,197 @@
-# AI Customer Service MVP
+# Expert Echo · AI 深度访谈工作台
 
-This repository contains the MVP scaffold for a real-time voice customer-service system.
+面向负责企业定制化培训的 LDC 团队。访谈组织者导入会议逐字稿，AI 从原文中选取值得复盘的决策，生成带定位的提问大纲。专家用语音或文字回答，AI 根据每次回答继续追问，帮助团队记录专家当时看到了什么、如何判断、为什么做出取舍。
 
-## Expert Echo 文字访谈
+[访谈示例](#一次访谈如何展开) · [快速启动](#快速启动) · [使用流程](#使用流程) · [技术实现](#技术实现) · [常见问题](#常见问题)
 
-使用 Python 3.11+、Node.js 22.12+，从仓库根目录启动。首次安装运行 `npm --prefix front ci`。
+## 一次访谈如何展开
 
-1. 终端一运行 `make dev-backend`，启动本机 API 网关（8080）。该命令固定使用 SQLite，忽略环境中的 REL_DB_DRIVER，不需要 MySQL。
-2. 终端二运行 `make dev-frontend`，打开终端显示的 http://127.0.0.1:5173 。
-3. 选择 VE-BO → 开始访谈 → 确认开始。提交回答后可刷新继续，结束后查看原文。再次进入可切换历史访谈。
-4. 选择“预览访谈”可独立浏览示例，不写入访谈记录。
+在 VE-BO 方案设计中，业务方提供了四个故事，专家最终将它们整理成三个案例。只记录“四变三”这个结果，下一位设计者仍然不知道，遇到相似的故事时该不该合并。
 
-Vite 将 /v1 代理到本机网关。GET /v1/interviews/{project} 读取记录，POST 使用 start、answer、finish 操作。文字回答按原文写入 services/api-gateway/data/aics.sqlite3，使用文件型 SQLite，无需 Docker。浏览器本地存储持有访问凭据，请保持相同地址和浏览器。清除浏览器数据会失去访问入口，不会删除数据库记录。仅供本机开发，无账号认证。请勿提交敏感信息。
+工作台把这类决策作为访谈起点。以下为对话示意，展示一条经验如何从具体事件中被问出来。
 
-Word 仍在浏览器解析。文字访谈使用预设问题，不调用模型。首页统计、语音及摘要均为示例。运行 `cd front && npm test` 使用本机 Chrome 和独立测试数据库验证流程。
+> **主问题**　您为什么把故事二和故事四合成一个案例？
+>
+> **专家**　两个故事的岗位不同，但当事人都需要协调其他团队的资源。
+>
+> **追问一**　您从哪些细节判断，两个人遇到的是同一种协调难题？
+>
+> **专家**　两个人都要争取支持，却没有直接调配资源的权限。
+>
+> **追问二**　如果其中一人有调配权限，您还会把两个故事放在一起吗？
+>
+> **专家**　我会拆开。一个要练习如何影响他人，另一个要练习如何安排资源。
 
-## Project Layout
+这段回答给出了一个可以在下次设计时检验的判断标准：即使业务场景相似，只要决策权限不同，需要练习的能力就可能不同。
 
-```text
-apps/       # frontend apps (widget-web, admin-web)
-services/   # backend services (gateway, dialog, rtc, asr, tts, retrieval)
-libs/       # shared contracts and common utilities
-tests/      # integration/e2e tests
-docs/       # design docs, ADRs, release checklists
-ops/        # local runtime assets (docker compose, env templates)
-```
+**大纲决定问什么，专家的回答决定接下来怎么问。** 大纲只包含主问题和原文定位。第一轮追问依据主问题的回答生成，第二轮追问结合本题已有的两轮问答生成。专家答完第二轮追问后，系统进入大纲中的下一题。完整回答 11 道主问题，共有 33 轮问答。
 
-## Quick Start
+## 当前能力
 
-1. Copy environment template:
-   - `cp .env.example .env`
-2. Start local dependencies:
-   - `make setup`
-3. Run checks:
-   - `make lint`
-   - `make test`
-   - `make test-contracts`
-   - `make install-dialog`
-   - `make test-dialog`
-   - `make test-e2e`
+| 环节 | 已实现 | 使用边界 |
+| --- | --- | --- |
+| 访谈准备 | 导入多份 DOCX，预览标题、段落、图片和基础表格 | 生成问题使用提取出的文字，图片只供预览 |
+| 情境定位 | 按主题生成大纲，支持预览和下载 Markdown | 使用文稿已有的时间标记，无时间标记时显示段落号 |
+| 正式访谈 | 按大纲顺序提问，每题动态追问两次，支持滚动回看 | AI 问题以文字呈现，追问使用当前主问题下的对话 |
+| 语音输入 | 点击声波球录音，分段更新字幕，停止后可编辑文字 | 需点击「提交回答」才进入下一轮 |
+| 访谈记录 | 保存问题、已提交回答和时间，支持恢复历史会话 | 首页项目与统计仍为示例数据 |
+| 结果展示 | 展示经验摘要、完整记录和待补充材料的页面样式 | 「查看访谈结果」打开项目示例，真实问答请看「访谈记录」 |
 
-## Make Targets
+PRD 中的自动语音播报、根据对话展开真实材料、跨主题记忆和基于本次访谈生成智能速览，仍待接入正式流程。
 
-- `make setup`: start mysql/milvus/redis with docker compose.
-- `make down`: stop local dependencies.
-- `make lint`: scaffold-level checks.
-- `make test`: scaffold smoke tests.
-- `make test-contracts`: validate API and WS contract artifacts.
-- `make install-dialog`: install LangChain/LangGraph dependencies for dialog manager.
-- `make test-dialog`: run dialog-manager LangGraph unit tests.
-- `make test-e2e`: run end-to-end MVP integration tests (API/RTC/ASR/Dialog/TTS/Retrieval).
-- `make dev-backend`: start the local API gateway.
-- `make dev-frontend`: start Expert Echo via Vite.
+## 快速启动
 
-## Parallel Execution
+以下命令均从仓库根目录执行。当前开发环境使用文件型 SQLite，无需启动 MySQL、Redis、Milvus 或 Docker。已完成安装可直接跳至[日常启动](#日常启动)。
 
-- Worktree task templates (V2): `docs/mvp_parallel_worktree_templates.md`
+### 首次安装
 
-## 本机语音输入（Apple Silicon）
-
-在项目根目录使用 Python 3.12，系统需有 ffmpeg。已安装时直接使用上面的两个 make 命令，无需激活其他项目环境。新机器首次配置运行
+准备 Node.js 22.12+、npm、Python 3.12、uv、Make 和 Ollama。使用语音输入还需要 Apple Silicon Mac、可用的 Metal 环境和 FFmpeg。只用键盘回答可跳过语音依赖。
 
 ```bash
+npm --prefix front ci
 uv venv --python 3.12 .venv
+```
+
+打开 Ollama 应用，或在独立终端执行 `ollama serve`。服务已运行时无需重复启动。首次使用下载大纲生成和动态追问共用的模型。
+
+```bash
+ollama pull qwen2.5:7b-instruct
+```
+
+如需语音输入，先确认 `ffmpeg -version` 可用，再安装识别依赖和多语言 Whisper Base 权重。
+
+```bash
 uv pip install --python .venv/bin/python -r services/asr-service/requirements-local.txt
 .venv/bin/hf download mlx-community/whisper-base-mlx config.json weights.npz --local-dir .models/whisper-base
 ```
 
-打开本机页面，进入「开始访谈」并确认，点击声波球。录音中浏览器每隔约 2.2 秒尝试发送累计音频，停止时再次发送完整音频给本机 /v1/asr。网关直接调用项目 .venv 的解释器，离线识别普通话，不保存音频。单次最多 2 分钟、8 MB。检查转写文字再提交。请保持默认本机网关配置。
+### 日常启动
+
+保持 Ollama 在 `127.0.0.1:11434` 运行。打开两个终端，分别进入仓库根目录。激活虚拟环境后仍应停留在包含 `Makefile` 的目录。
+
+**终端一 · API 网关**
+
+```bash
+source .venv/bin/activate
+make dev-backend
+```
+
+**终端二 · 前端**
+
+```bash
+make dev-frontend
+```
+
+访问 [Expert Echo 首页](http://127.0.0.1:5173/)。若端口发生变化，以 Vite 输出的地址为准。结束开发时，在各自启动服务的终端按 `Control + C`。
+
+## 使用流程
+
+### 1. 组织者准备材料
+
+从首页进入 **VE-BO 方案设计经验萃取**，拖入会议逐字稿或方案文档。每份 DOCX 上限为 20 MB，生成大纲时正文与提示词合计上限为 12,000 字符。长材料可按会议议题拆分。
+
+建议逐字稿保留发言人、时间戳和完整发言。例如以下两行就能为后续提问提供明确的出处。
+
+```text
+发言人1 06:08
+我把故事二和故事四放在一起，因为两个人都需要协调其他团队的资源。
+```
+
+### 2. 核对提问大纲
+
+材料解析完成后自动生成大纲。可修改「文本输入」中的访谈目标，再点击「重新生成」。在「文档输出」中点击文件名预览，或下载 Markdown 留档。
+
+```markdown
+## 第一层：案例归并的判断依据
+
+**问题 1：** 您为什么把故事二和故事四放在一起？
+
+📍 定位：**06:08** —— 「我把故事二和故事四放在一起，因为两个人都需要协调其他团队的资源。」
+```
+
+模型选择原句编号，程序回查文稿并填入对应原句。时间指向文稿中的发言标记，精度取决于原稿。组织者应核对引用是否足以支持问题，尤其要留意发言人和上下文。
+
+### 3. 专家开始访谈
+
+点击文档下方的 **「按此大纲开始访谈」→「确认开始」**。系统在创建会话时保存主问题顺序，之后重新生成大纲不会改变这场访谈。
+
+- **语音回答**　点击声波球并授权麦克风。录音过程中约每 2.2 秒尝试更新字幕，实际延迟取决于推理速度。再次点击停止，核对转写文字后提交。单次录音最多 2 分钟、8 MB。
+- **文字回答**　直接输入并提交，每次最多 4,000 字符。
+- **动态追问**　等待 AI 根据刚提交的回答提问。如果出现「重新提交」，请保留当前草稿，确认模型服务可用后重试。
+
+「预览访谈」可用于体验双区布局和情境回溯示例。要按刚生成的大纲提问，请使用文档下方的正式访谈入口。
+
+### 4. 回看与交接
+
+点击「结束并查看记录」回看实际问答。再次进入项目时，通过「继续访谈或查看记录」选择历史场次。需要交接材料时，请保留原始 Word 和已下载的大纲，避免把结果页中的示例摘要当成本次访谈结论。
+
+## 技术实现
+
+```text
+浏览器 · React + TypeScript
+├─ DOCX → Web Worker 解析 → 原句编号 → Ollama 选择原句 → Markdown 大纲
+├─ 麦克风 → /v1/asr → FFmpeg + MLX Whisper Base → 可编辑字幕
+└─ 提交回答 → /v1/interviews/{project} → Python API 网关
+                                      ├─ Ollama 生成当轮追问
+                                      └─ SQLite 保存会话和问答
+```
+
+| 入口 | 职责 |
+| --- | --- |
+| [front/src/main.tsx](front/src/main.tsx) | 首页、访谈准备、预览和示例结果路由 |
+| [doc.worker.ts](front/src/doc.worker.ts) · [files.tsx](front/src/files.tsx) | Word 校验、图文解析、材料预览和大纲生成请求 |
+| [outline.ts](front/src/outline.ts) · [OutlineFile.tsx](front/src/OutlineFile.tsx) | 原句定位、引用校验、Markdown 预览和下载 |
+| [live.tsx](front/src/live.tsx) · [voice.tsx](front/src/voice.tsx) | 正式访谈、历史记录、录音与字幕 |
+| [interviews.py](services/api-gateway/app/interviews.py) | 创建和恢复访谈、生成追问、校验回答顺序、结束会话 |
+| [local_voice.py](services/api-gateway/app/local_voice.py) · [local_base.py](services/asr-service/local_base.py) | 录音接收、音频解码和中文识别 |
+| [vite.config.ts](front/vite.config.ts) · [Makefile](Makefile) | 请求代理和开发启动命令 |
+
+### 接口与模型
+
+| 请求 | 用途 |
+| --- | --- |
+| `POST /api/chat` | Vite 将大纲请求转发给 Ollama，输入为提示词及编号后的文稿文字 |
+| `POST /v1/asr` | 网关调用项目虚拟环境中的 Whisper，返回转写文字 |
+| `GET /v1/interviews/{project}` | 读取指定场次的问题、回答及状态 |
+| `POST /v1/interviews/{project}` | 通过 `start`、`answer`、`finish` 创建、回答或结束访谈 |
+
+动态追问由网关直接调用 Ollama。修改模型或服务地址时，需要同时核对前端的大纲生成请求、Vite 代理和网关追问代码。仓库还保留了早期 AI 客服框架的 RTC、TTS、检索及对话管理模块。上述访谈流程可独立运行。
+
+### 数据保存与隐私
+
+默认数据库位于 `services/api-gateway/data/aics.sqlite3`。两张表通过 `call_id` 关联。
+
+| 数据 | 保存方式 |
+| --- | --- |
+| 会话状态、开始和结束时间 | SQLite 的 `calls` 表 |
+| 项目、主问题、已生成的追问、已提交回答及时间 | SQLite 的 `interviews` 表 |
+| Word 文件、解析图片、大纲全文 | 当前页面会话内保留，刷新后清空。下载的 Markdown 可单独保存 |
+| 录音 | 发送至语音识别接口处理，应用不保存原始音频 |
+| 历史访谈访问凭据 | 浏览器本地存储。更换浏览器、地址或端口可能导致历史入口不可见 |
+
+清除浏览器数据不会删除数据库中的访谈记录。当前版本没有正式账号和团队权限管理，建议使用脱敏材料验证，避免将数据库、访问凭据和专家原始材料提交到代码仓库。
+
+## 验证与排查
+
+### 开发检查
+
+下面的检查无需运行前后端服务。后端测试使用临时数据库和模拟模型，不能验证真实追问质量。
+
+```bash
+npm --prefix front run build
+node --experimental-strip-types --test front/outline.test.mjs
+(cd services/api-gateway && ../../.venv/bin/python -m unittest discover -s tests)
+```
+
+浏览器测试需要 Chrome。`npm --prefix front test` 会启动独立测试服务。真实追问测试需先运行 Ollama，再设置 `ECHO_TEST_OLLAMA=1`。模拟麦克风测试需设置 `ECHO_TEST_WAV` 指向中文测试音频的绝对路径。
+
+### 常见问题
+
+| 现象 | 检查方法 |
+| --- | --- |
+| 找不到 `dev-backend` 目标 | 执行 `pwd`，确保当前目录包含根目录的 `Makefile` |
+| 提示端口已被占用 | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 确认进程。已有同项目网关时可直接使用，更新后端代码后需重启原进程 |
+| 启动时找不到 MySQL | 使用 `make dev-backend`，该目标固定使用文件型 SQLite |
+| 大纲或追问无法生成 | 运行 `ollama list`，确认存在 `qwen2.5:7b-instruct`，并检查 11434 端口 |
+| 没有字幕 | 检查麦克风权限、FFmpeg、项目下的 `.venv` 和 `.models/whisper-base`，也可先用文字提交 |
+| 仍显示旧的三道问题 | 旧记录保留创建时的题目。请重新生成大纲，从文档下方创建新访谈 |

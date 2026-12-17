@@ -44,11 +44,6 @@ export function OutlineFile({ doc }: { doc: ReturnType<typeof compose> }) {
             <p>
               📍 定位：<strong>{q.location}</strong> —— 「{q.quote}」
             </p>
-            {q.follow.map((text, j) => (
-              <p key={j}>
-                追问 {j + 1}：{text}
-              </p>
-            ))}
           </section>
         ))}
       </dialog>

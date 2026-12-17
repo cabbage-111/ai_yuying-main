@@ -63,6 +63,11 @@ test("项目与材料", async ({ page: p }) => {
   await expect(p.locator("h1")).toContainText("未找到");
 });
 test("保存、恢复并结束真实文字访谈", async ({ page }) => {
+  test.skip(
+    !process.env.ECHO_TEST_OLLAMA,
+    "Requires the running interview model",
+  );
+  test.setTimeout(720000);
   await page.goto("/projects/ve-bo/materials");
   const z = new ZipWriter(new Uint8ArrayWriter());
   await z.add(
@@ -75,31 +80,43 @@ test("保存、恢复并结束真实文字访谈", async ({ page }) => {
     section: "需求",
     question: "问题" + i,
     source: 1,
-    follow: ["依据" + i, "结果" + i],
   }));
   await page.route("**/api/chat", (route) =>
     route.fulfill({
       json: { message: { content: JSON.stringify({ questions }) } },
     }),
   );
-  await page
-    .locator("input")
-    .setInputFiles({
-      name: "大纲.docx",
-      mimeType: "application/octet-stream",
-      buffer: Buffer.from(await z.close()),
-    });
+  await page.locator("input").setInputFiles({
+    name: "大纲.docx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from(await z.close()),
+  });
   await page.getByText("按此大纲开始访谈").click();
   await page.getByText("确认开始").click();
   await page.getByRole("textbox").fill("先核对原始需求");
   await page.getByText("提交回答").click();
-  await expect(page.getByText("先核对原始需求")).toBeVisible();
+  await expect(page.getByText("先核对原始需求")).toBeVisible({
+    timeout: 135000,
+  });
   await page.reload();
-  await expect(page.getByText("先核对原始需求")).toBeVisible();
-  for (const text of ["依据1", "结果1", "问题2", "依据2", "结果2"]) {
-    await expect(page.locator(".dialogue h2")).toHaveText(text);
+  await expect(page.getByText("先核对原始需求")).toBeVisible({
+    timeout: 135000,
+  });
+  for (const [i, text] of [
+    "判断标准",
+    "具体案例",
+    "问题2",
+    "实际效果",
+    "后续变化",
+  ].entries()) {
+    const heading = page.locator(".dialogue h2");
+    if (i === 2) await expect(heading).toHaveText("问题2");
+    else await expect(heading).toHaveText(/[?？]$/);
     await page.getByRole("textbox").fill("回答" + text);
     await page.getByText("提交回答").click();
+    await expect(page.locator(".reply")).toHaveCount(i + 2, {
+      timeout: 135000,
+    });
   }
   await expect(page.locator(".reply")).toHaveCount(6);
   await page.getByText("结束并查看记录").click();

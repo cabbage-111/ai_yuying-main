@@ -41,8 +41,9 @@ test("多份材料重置时间并标出段落", () => {
 });
 test("拒绝不存在的定位", () => assert.throws(() => generate(100)));
 
-test("大纲顺序与两轮追问一致", () => {
+test("预览和下载只保留主问题及定位", () => {
   const doc = generate(1);
-  assert.ok(doc.markdown.includes("追问 1：如何判断？"));
-  assert.ok(doc.markdown.includes("追问 2：结果如何？"));
+  assert.equal(doc.questions[0].question, "为什么？");
+  assert.ok(!("follow" in doc.questions[0]));
+  assert.doesNotMatch(doc.markdown, /追问|如何判断|结果如何/);
 });

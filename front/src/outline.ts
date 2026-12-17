@@ -32,17 +32,12 @@ export const schema = {
 
       items: {
         type: "object",
-        required: ["section", "question", "source", "follow"],
+        required: ["section", "question", "source"],
+        additionalProperties: false,
         properties: {
           section: { type: "string" },
           question: { type: "string" },
           source: { type: "integer", minimum: 1 },
-          follow: {
-            type: "array",
-            minItems: 2,
-            maxItems: 2,
-            items: { type: "string" },
-          },
         },
       },
     },
@@ -58,20 +53,12 @@ export function compose(raw: string, rows: Anchor[], names: string[]) {
     const anchor = Number.isInteger(q?.source) ? rows[q.source - 1] : undefined;
     if (!anchor || !clean(q.question))
       throw Error("部分问题未能匹配文稿，请重新生成。");
-    const follow = Array.isArray(q.follow) ? q.follow.map(clean) : [];
-    if (
-      follow.length !== 2 ||
-      follow.some((v: string) => !v) ||
-      new Set([clean(q.question), ...follow]).size !== 3
-    )
-      throw Error("每道主问题需要两个不同的追问，请重新生成。");
     return {
       ...anchor,
       question: clean(q.question),
       section: clean(q.section) || "情境访谈",
-      follow,
     };
-  }) as (Anchor & { section: string; question: string; follow: string[] })[];
+  }) as (Anchor & { section: string; question: string })[];
   const topic = names.map((n) => n.replace(/\.docx$/i, "")).join("、");
   const title = "提问大纲（" + topic + " · 带定位版）";
   const basis = names
@@ -96,7 +83,6 @@ export function compose(raw: string, rows: Anchor[], names: string[]) {
       `**问题 ${i + 1}：** ${q.question}`,
       `📍 定位：**${q.location}** —— 「${q.quote}」`,
     );
-    q.follow.forEach((text, j) => lines.push(`- 追问 ${j + 1}：${text}`));
     return { ...q, heading };
   });
   return {

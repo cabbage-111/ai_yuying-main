@@ -10,7 +10,7 @@ type RecordData = {
   created_at: string;
   ended_at: string | null;
   main_count: number | null;
-  questions: string[];
+  questions: (string | null)[];
   answers: { text: string; at: string }[];
 };
 const keyName = (project: string) => "echo.sessions." + project;
@@ -30,7 +30,7 @@ async function request(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(135000),
   });
   if (response.status === 409) throw Error("记录已更新，请刷新页面核对回答。");
   if (response.status === 404) throw Error("未找到访谈记录。");
@@ -52,9 +52,11 @@ export function Live({ p }: { p: Project }) {
   const [sessions, setSessions] = useState(() => keys(p.id));
   const [key, select] = useState(query.has("outline") ? "" : sessions[0] || "");
   const [record, set] = useState<RecordData>();
+  const [retry, retryNeeded] = useState(false);
   const [busy, wait] = useState(false),
     [draft, write] = useState("");
   async function run(action?: string) {
+    retryNeeded(false);
     wait(true);
     try {
       const token =
@@ -71,9 +73,8 @@ export function Live({ p }: { p: Project }) {
               text: draft,
               outline:
                 action === "start"
-                  ? doc?.questions.map(({ question, follow }) => ({
+                  ? doc?.questions.map(({ question }) => ({
                       question,
-                      follow,
                     }))
                   : undefined,
             }
@@ -89,7 +90,7 @@ export function Live({ p }: { p: Project }) {
       set(data);
       if (action === "answer") write("");
     } catch {
-      // 保留当前页面和草稿，允许直接重试。
+      if (action === "answer") retryNeeded(true);
     } finally {
       wait(false);
     }
@@ -234,7 +235,13 @@ export function Live({ p }: { p: Project }) {
                       }
                       onClick={() => run("answer")}
                     >
-                      提交回答
+                      {busy
+                        ? record.main_count && index % 3 !== 2
+                          ? "正在思考追问…"
+                          : "正在提交…"
+                        : retry
+                          ? "重新提交"
+                          : "提交回答"}
                     </button>
                   </footer>
                 </>
