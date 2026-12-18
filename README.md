@@ -2,7 +2,7 @@
 
 面向负责企业定制化培训的 LDC 团队。访谈组织者导入会议逐字稿，AI 从原文中选取值得复盘的决策，生成带定位的提问大纲。专家用语音或文字回答，AI 根据每次回答继续追问，帮助团队记录专家当时看到了什么、如何判断、为什么做出取舍。
 
-[访谈示例](#一次访谈如何展开) · [快速启动](#快速启动) · [使用流程](#使用流程) · [技术实现](#技术实现) · [常见问题](#常见问题)
+[访谈示例](#一次访谈如何展开) · [当前能力](#当前能力) · [使用流程](#使用流程) · [访谈产出](#访谈产出与使用建议) · [数据与隐私](#数据与隐私)
 
 ## 一次访谈如何展开
 
@@ -38,51 +38,6 @@
 | 结果展示 | 展示经验摘要、完整记录和待补充材料的页面样式 | 「查看访谈结果」打开项目示例，真实问答请看「访谈记录」 |
 
 PRD 中的自动语音播报、根据对话展开真实材料、跨主题记忆和基于本次访谈生成智能速览，仍待接入正式流程。
-
-## 快速启动
-
-以下命令均从仓库根目录执行。当前开发环境使用文件型 SQLite，无需启动 MySQL、Redis、Milvus 或 Docker。已完成安装可直接跳至[日常启动](#日常启动)。
-
-### 首次安装
-
-准备 Node.js 22.12+、npm、Python 3.12、uv、Make 和 Ollama。使用语音输入还需要 Apple Silicon Mac、可用的 Metal 环境和 FFmpeg。只用键盘回答可跳过语音依赖。
-
-```bash
-npm --prefix front ci
-uv venv --python 3.12 .venv
-```
-
-打开 Ollama 应用，或在独立终端执行 `ollama serve`。服务已运行时无需重复启动。首次使用下载大纲生成和动态追问共用的模型。
-
-```bash
-ollama pull qwen2.5:7b-instruct
-```
-
-如需语音输入，先确认 `ffmpeg -version` 可用，再安装识别依赖和多语言 Whisper Base 权重。
-
-```bash
-uv pip install --python .venv/bin/python -r services/asr-service/requirements-local.txt
-.venv/bin/hf download mlx-community/whisper-base-mlx config.json weights.npz --local-dir .models/whisper-base
-```
-
-### 日常启动
-
-保持 Ollama 在 `127.0.0.1:11434` 运行。打开两个终端，分别进入仓库根目录。激活虚拟环境后仍应停留在包含 `Makefile` 的目录。
-
-**终端一 · API 网关**
-
-```bash
-source .venv/bin/activate
-make dev-backend
-```
-
-**终端二 · 前端**
-
-```bash
-make dev-frontend
-```
-
-访问 [Expert Echo 首页](http://127.0.0.1:5173/)。若端口发生变化，以 Vite 输出的地址为准。结束开发时，在各自启动服务的终端按 `Control + C`。
 
 ## 使用流程
 
@@ -125,73 +80,18 @@ make dev-frontend
 
 点击「结束并查看记录」回看实际问答。再次进入项目时，通过「继续访谈或查看记录」选择历史场次。需要交接材料时，请保留原始 Word 和已下载的大纲，避免把结果页中的示例摘要当成本次访谈结论。
 
-## 技术实现
+## 访谈产出与使用建议
 
-```text
-浏览器 · React + TypeScript
-├─ DOCX → Web Worker 解析 → 原句编号 → Ollama 选择原句 → Markdown 大纲
-├─ 麦克风 → /v1/asr → FFmpeg + MLX Whisper Base → 可编辑字幕
-└─ 提交回答 → /v1/interviews/{project} → Python API 网关
-                                      ├─ Ollama 生成当轮追问
-                                      └─ SQLite 保存会话和问答
-```
+| 产出 | 包含内容 | 团队如何使用 |
+| --- | --- | --- |
+| 提问大纲 | 分层主问题、原文定位和引用 | 访谈前核对业务背景，确认哪些判断值得深挖 |
+| 访谈记录 | 主问题、动态追问、专家提交的回答和时间 | 访谈后回看决策过程，区分专家原话与整理者的解读 |
+| 待核实事项 | 由整理者标记的证据缺口和未确认结论 | 请专家复核，或补充方案版本、会议记录等依据 |
 
-| 入口 | 职责 |
-| --- | --- |
-| [front/src/main.tsx](front/src/main.tsx) | 首页、访谈准备、预览和示例结果路由 |
-| [doc.worker.ts](front/src/doc.worker.ts) · [files.tsx](front/src/files.tsx) | Word 校验、图文解析、材料预览和大纲生成请求 |
-| [outline.ts](front/src/outline.ts) · [OutlineFile.tsx](front/src/OutlineFile.tsx) | 原句定位、引用校验、Markdown 预览和下载 |
-| [live.tsx](front/src/live.tsx) · [voice.tsx](front/src/voice.tsx) | 正式访谈、历史记录、录音与字幕 |
-| [interviews.py](services/api-gateway/app/interviews.py) | 创建和恢复访谈、生成追问、校验回答顺序、结束会话 |
-| [local_voice.py](services/api-gateway/app/local_voice.py) · [local_base.py](services/asr-service/local_base.py) | 录音接收、音频解码和中文识别 |
-| [vite.config.ts](front/vite.config.ts) · [Makefile](Makefile) | 请求代理和开发启动命令 |
+整理经验时，建议写清楚三个要点：专家在什么条件下做出判断，依据是什么，以及哪些条件变化后需要换一种做法。每条结论尽量附上对应的访谈原话和材料出处。
 
-### 接口与模型
+## 数据与隐私
 
-| 请求 | 用途 |
-| --- | --- |
-| `POST /api/chat` | Vite 将大纲请求转发给 Ollama，输入为提示词及编号后的文稿文字 |
-| `POST /v1/asr` | 网关调用项目虚拟环境中的 Whisper，返回转写文字 |
-| `GET /v1/interviews/{project}` | 读取指定场次的问题、回答及状态 |
-| `POST /v1/interviews/{project}` | 通过 `start`、`answer`、`finish` 创建、回答或结束访谈 |
-
-动态追问由网关直接调用 Ollama。修改模型或服务地址时，需要同时核对前端的大纲生成请求、Vite 代理和网关追问代码。仓库还保留了早期 AI 客服框架的 RTC、TTS、检索及对话管理模块。上述访谈流程可独立运行。
-
-### 数据保存与隐私
-
-默认数据库位于 `services/api-gateway/data/aics.sqlite3`。两张表通过 `call_id` 关联。
-
-| 数据 | 保存方式 |
-| --- | --- |
-| 会话状态、开始和结束时间 | SQLite 的 `calls` 表 |
-| 项目、主问题、已生成的追问、已提交回答及时间 | SQLite 的 `interviews` 表 |
-| Word 文件、解析图片、大纲全文 | 当前页面会话内保留，刷新后清空。下载的 Markdown 可单独保存 |
-| 录音 | 发送至语音识别接口处理，应用不保存原始音频 |
-| 历史访谈访问凭据 | 浏览器本地存储。更换浏览器、地址或端口可能导致历史入口不可见 |
-
-清除浏览器数据不会删除数据库中的访谈记录。当前版本没有正式账号和团队权限管理，建议使用脱敏材料验证，避免将数据库、访问凭据和专家原始材料提交到代码仓库。
-
-## 验证与排查
-
-### 开发检查
-
-下面的检查无需运行前后端服务。后端测试使用临时数据库和模拟模型，不能验证真实追问质量。
-
-```bash
-npm --prefix front run build
-node --experimental-strip-types --test front/outline.test.mjs
-(cd services/api-gateway && ../../.venv/bin/python -m unittest discover -s tests)
-```
-
-浏览器测试需要 Chrome。`npm --prefix front test` 会启动独立测试服务。真实追问测试需先运行 Ollama，再设置 `ECHO_TEST_OLLAMA=1`。模拟麦克风测试需设置 `ECHO_TEST_WAV` 指向中文测试音频的绝对路径。
-
-### 常见问题
-
-| 现象 | 检查方法 |
-| --- | --- |
-| 找不到 `dev-backend` 目标 | 执行 `pwd`，确保当前目录包含根目录的 `Makefile` |
-| 提示端口已被占用 | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 确认进程。已有同项目网关时可直接使用，更新后端代码后需重启原进程 |
-| 启动时找不到 MySQL | 使用 `make dev-backend`，该目标固定使用文件型 SQLite |
-| 大纲或追问无法生成 | 运行 `ollama list`，确认存在 `qwen2.5:7b-instruct`，并检查 11434 端口 |
-| 没有字幕 | 检查麦克风权限、FFmpeg、项目下的 `.venv` 和 `.models/whisper-base`，也可先用文字提交 |
-| 仍显示旧的三道问题 | 旧记录保留创建时的题目。请重新生成大纲，从文档下方创建新访谈 |
+- 原始 Word 和大纲预览在页面刷新后清空。需要留档时，请提前下载 Markdown 大纲并保留原始材料。
+- 系统保存已提交的文字回答和问答记录，不保存原始录音。提交前请核对人名、数字和业务术语。
+- 当前版本尚未接入团队账号与权限管理。建议使用脱敏材料，并在分享访谈内容前确认专家授权和可见范围。

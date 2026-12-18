@@ -22,27 +22,6 @@ export function anchors(files: Source[]) {
   }
   return rows;
 }
-export const schema = {
-  type: "object",
-  required: ["questions"],
-  properties: {
-    questions: {
-      type: "array",
-      minItems: 1,
-
-      items: {
-        type: "object",
-        required: ["section", "question", "source"],
-        additionalProperties: false,
-        properties: {
-          section: { type: "string" },
-          question: { type: "string" },
-          source: { type: "integer", minimum: 1 },
-        },
-      },
-    },
-  },
-};
 export function compose(raw: string, rows: Anchor[], names: string[]) {
   const parsed = JSON.parse(raw);
   if (!Array.isArray(parsed?.questions) || !parsed.questions.length)
@@ -97,5 +76,5 @@ export function compose(raw: string, rows: Anchor[], names: string[]) {
 // Keep the same document across preparation and interview navigation.
 export const outlines = new Map<
   string,
-  { version: string; doc: ReturnType<typeof compose>; prompt: string }
+  { version: string; doc: ReturnType<typeof compose> }
 >();

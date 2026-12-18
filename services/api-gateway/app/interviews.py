@@ -16,6 +16,7 @@ def build_plan(outline):
     if not isinstance(outline, list) or not outline:
         raise ValueError("outline required")
     turns = []
+    sources = []
     for item in outline:
         if not isinstance(item, dict):
             raise ValueError("invalid question")
@@ -23,7 +24,9 @@ def build_plan(outline):
         if not isinstance(question, str) or not question.strip():
             raise ValueError("empty question")
         turns.extend([question, None, None])
-    return {"turns": turns, "main_count": len(outline)}
+        sources.append({field: item[field] for field in ("section", "location", "quote")
+                        if isinstance(item.get(field), str)})
+    return {"turns": turns, "main_count": len(outline), "sources": sources}
 
 
 def follow_up(dialogue):
@@ -66,7 +69,7 @@ def handle(handler, project):
     if settings.rel_db_driver != "sqlite" or settings.sqlite_path == ":memory:":
         handler._raise_api_error(503, "file-backed sqlite required", trace)
     key = hashlib.sha256(secret.encode()).hexdigest()
-    if int(handler.headers.get("Content-Length", 0)) > 65536:
+    if int(handler.headers.get("Content-Length", 0)) > 524288:
         handler._raise_api_error(413, "answer too long", trace)
     post = handler.command == "POST"
     data = handler._read_json(True) if post else {}
@@ -133,5 +136,6 @@ def handle(handler, project):
             row = load()
         elif post and action != "start":
             handler._raise_api_error(400, "invalid action", trace)
-        response = dict(row, questions=questions, answers=answers, main_count=main_count)
+        response = dict(row, questions=questions, answers=answers, main_count=main_count,
+                        sources=plan.get("sources", []) if isinstance(plan, dict) else [])
     handler._send_json(200, response)

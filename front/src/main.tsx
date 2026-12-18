@@ -1,3 +1,4 @@
+import { Transcript } from "./Transcript";
 import { result } from "./data";
 import { Voice } from "./voice";
 import { Entry, Live } from "./live";
@@ -342,37 +343,39 @@ function Results({ p }: { p: Project }) {
           index={tab}
           change={set}
         />
-        {tab === 1 && <small>仅展示示例片段</small>}
-        {tab === 2
-          ? p.tasks.length
-            ? p.tasks.map(([name, purpose]) => (
-                <article key={name}>
-                  <header>
-                    <strong>
-                      <FileText size={18} />
-                      {name}
-                    </strong>
-                    <span className="badge wait">待补充</span>
-                  </header>
-                  <p>{purpose}</p>
-                </article>
-              ))
-            : "暂无待补充材料"
-          : items.length
-            ? items.map(([title, body, a, b, quote]) => (
-                <article key={title}>
-                  <strong>{tab ? "专家" : title}</strong>
-                  <p>{tab ? quote : body}</p>
-                  <small className="green">
-                    <Link2 size={16} />
-                    {tab ? "" : "访谈证据 "}
-                    {time(a)} – {time(b)}
-                  </small>
-                </article>
-              ))
-            : tab
-              ? "暂无访谈记录"
-              : "暂无经验摘要"}
+        {tab === 1 ? (
+          <Transcript p={p} />
+        ) : tab === 2 ? (
+          p.tasks.length ? (
+            p.tasks.map(([name, purpose]) => (
+              <article key={name}>
+                <header>
+                  <strong>
+                    <FileText size={18} />
+                    {name}
+                  </strong>
+                  <span className="badge wait">待补充</span>
+                </header>
+                <p>{purpose}</p>
+              </article>
+            ))
+          ) : (
+            "暂无待补充材料"
+          )
+        ) : items.length ? (
+          items.map(([title, body, a, b]) => (
+            <article key={title}>
+              <strong>{title}</strong>
+              <p>{body}</p>
+              <small className="green">
+                <Link2 size={16} />
+                访谈证据 {time(a)} – {time(b)}
+              </small>
+            </article>
+          ))
+        ) : (
+          "暂无经验摘要"
+        )}
         {!tab && (
           <button disabled className="copy" title={unavailable}>
             <Copy size={16} />

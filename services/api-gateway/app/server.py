@@ -9,7 +9,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .config import Settings
-from . import interviews
+from . import interviews, outline
 from . import local_voice
 from .errors import APIError, BackendUnavailableError, ConflictError, NotFoundError
 from .store import CallRecord, FeedbackPayload, RelationalStore
@@ -66,6 +66,8 @@ class APIGatewayHandler(BaseHTTPRequestHandler):
         self._send_json(HTTPStatus.OK, payload)
 
     def _do_post(self) -> None:
+        if self.path == "/v1/outline":
+            return outline.handle(self)
         if self.path == "/v1/asr":
             return local_voice.transcribe(self)
         parsed = urlparse(self.path)

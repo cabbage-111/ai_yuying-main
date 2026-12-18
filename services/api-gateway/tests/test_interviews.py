@@ -30,7 +30,8 @@ class InterviewTests(unittest.TestCase):
                 handle(handler, "ve-bo")
                 return handler._send_json.call_args.args[1]
 
-            outline = [{"question": f"主问{i}"} for i in range(11)]
+            outline = [{"question": f"主问{i}", "location": f"第{i + 1}段",
+                        "section": "案例", "quote": f"原文{i}"} for i in range(11)]
             first = call(action="start", outline=outline)
             self.assertEqual(first["main_count"], 11)
             self.assertEqual(first["questions"][:3], ["主问0", None, None])
@@ -43,6 +44,7 @@ class InterviewTests(unittest.TestCase):
             model.side_effect = lambda history: history[-1]["answer"] + "的依据？"
             for i in range(33):
                 current = call()
+                self.assertEqual(current["sources"][i // 3]["quote"], f"原文{i // 3}")
                 expected = f"主问{i//3}" if i % 3 == 0 else f"回答{i-1}的依据？"
                 self.assertEqual(current["questions"][len(current["answers"])], expected)
                 call(action="answer", index=i, text=f"回答{i}")

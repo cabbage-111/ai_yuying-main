@@ -62,26 +62,21 @@ test("项目与材料", async ({ page: p }) => {
   await p.goto("/projects/ad/results/ve-bo-01");
   await expect(p.locator("h1")).toContainText("未找到");
 });
-test("保存、恢复并结束真实文字访谈", async ({ page }) => {
-  test.skip(
-    !process.env.ECHO_TEST_OLLAMA,
-    "Requires the running interview model",
-  );
-  test.setTimeout(720000);
+async function generateOutline(page: import("@playwright/test").Page) {
   await page.goto("/projects/ve-bo/materials");
   const z = new ZipWriter(new Uint8ArrayWriter());
   await z.add(
     "word/document.xml",
     new TextReader(
-      "<document><body><p><r><t>00:18 需求来自业务。</t></r></p></body></document>",
+      "<document><body><p><r><t>00:18 需求来自业务。</t></r></p><p><r><t>06:08 评估项目效果。</t></r></p></body></document>",
     ),
   );
   const questions = [1, 2].map((i) => ({
     section: "需求",
-    question: "问题" + i,
-    source: 1,
+    question: i === 1 ? "如何确认业务需求？" : "如何评估项目效果？",
+    source: i,
   }));
-  await page.route("**/api/chat", (route) =>
+  await page.route("**/v1/outline", (route) =>
     route.fulfill({
       json: { message: { content: JSON.stringify({ questions }) } },
     }),
@@ -91,28 +86,62 @@ test("保存、恢复并结束真实文字访谈", async ({ page }) => {
     mimeType: "application/octet-stream",
     buffer: Buffer.from(await z.close()),
   });
+  await expect(page.locator("textarea")).toHaveCount(0);
+  const output = page.getByRole("article", { name: "提问大纲" });
+  await expect(output).toHaveCount(0);
+  const generate = page.locator(".file button", { hasText: "生成提问大纲" });
+  await expect(generate).toBeVisible();
+  const preview = await page
+    .getByRole("button", { name: "预览", exact: true })
+    .boundingBox();
+  const button = await generate.boundingBox();
+  expect(button!.x).toBeGreaterThan(preview!.x);
+  expect(Math.abs(button!.y - preview!.y)).toBeLessThan(10);
+  await generate.click();
+  await expect(output).toBeVisible();
+  await expect(page.getByText("按此大纲开始访谈")).toBeVisible();
+}
+
+test("手动生成访谈大纲", async ({ page }) => {
+  await generateOutline(page);
+});
+
+test("保存、恢复并结束真实文字访谈", async ({ page }) => {
+  test.skip(
+    !process.env.ECHO_TEST_OLLAMA,
+    "Requires the running interview model",
+  );
+  test.setTimeout(720000);
+  await generateOutline(page);
   await page.getByText("按此大纲开始访谈").click();
   await page.getByText("确认开始").click();
+  const active = page.locator(".sourceList [aria-current]");
+  await expect(active).toContainText("00:18");
   await page.getByRole("textbox").fill("先核对原始需求");
   await page.getByText("提交回答").click();
-  await expect(page.getByText("先核对原始需求")).toBeVisible({
+  await expect(
+    page.locator(".reply").filter({ hasText: "先核对原始需求" }),
+  ).toBeVisible({
     timeout: 135000,
   });
   await page.reload();
-  await expect(page.getByText("先核对原始需求")).toBeVisible({
+  await expect(
+    page.locator(".reply").filter({ hasText: "先核对原始需求" }),
+  ).toBeVisible({
     timeout: 135000,
   });
   for (const [i, text] of [
-    "判断标准",
-    "具体案例",
-    "问题2",
-    "实际效果",
-    "后续变化",
+    "我先找业务经理确认目标岗位的典型场景。",
+    "上次就发现新人不会判断客户预算。",
+    "我们对比了培训前后三个月的新人成单率。",
+    "成单率提高了五个百分点，但同期也有促销。",
+    "后来我们增加了未参加培训的对照组。",
   ].entries()) {
+    await expect(active).toContainText(i < 2 ? "00:18" : "06:08");
     const heading = page.locator(".dialogue h2");
-    if (i === 2) await expect(heading).toHaveText("问题2");
+    if (i === 2) await expect(heading).toHaveText("如何评估项目效果？");
     else await expect(heading).toHaveText(/[?？]$/);
-    await page.getByRole("textbox").fill("回答" + text);
+    await page.getByRole("textbox").fill(text);
     await page.getByText("提交回答").click();
     await expect(page.locator(".reply")).toHaveCount(i + 2, {
       timeout: 135000,
@@ -127,4 +156,103 @@ test("保存、恢复并结束真实文字访谈", async ({ page }) => {
   await expect(page).toHaveURL(/projects\/ve-bo\/results\/ve-bo-01$/);
   await expect(page.locator("h1")).toHaveText("VE-BO 专家访谈");
   await expect(page.getByText("访谈结果页面 · 示例")).toBeVisible();
+});
+
+test("大纲请求经过 Python 网关校验", async ({ request }) => {
+  const response = await request.post("/v1/outline", { data: { quotes: [] } });
+  expect(response.status()).toBe(400);
+  expect(await response.text()).toContain("non-empty quotes required");
+});
+
+test("长大纲恢复时滚动到当前主问题", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("echo.sessions.ve-bo", '["test"]'),
+  );
+  const sources = Array.from({ length: 15 }, (_, i) => ({
+    section: "设计方案",
+    location: "第 " + (i + 1) + " 段",
+    quote: "原文" + i,
+  }));
+  await page.route("**/v1/interviews/ve-bo", (route) =>
+    route.fulfill({
+      json: {
+        sources,
+        main_count: sources.length,
+        questions: sources.flatMap((_, i) => ["主问" + i, "追问一", "追问二"]),
+        answers: Array.from({ length: 30 }, () => ({
+          text: "回答",
+          at: new Date().toISOString(),
+        })),
+      },
+    }),
+  );
+  await page.goto("/projects/ve-bo/live");
+  await expect(page.locator(".dialogue h2")).toHaveText("主问10");
+  const card = page.locator(".sourceList [aria-current]");
+  await expect(card).toContainText("第 11 段");
+  await expect(card).toContainText("原文10");
+  await expect(page.locator(".sourceList")).not.toContainText("主问10");
+  await expect(card).toBeInViewport();
+  expect(
+    await page.locator(".sourceList").evaluate((el) => el.scrollTop),
+  ).toBeGreaterThan(0);
+});
+
+test("历史访谈对应完整记录，直接进入结果页读取最近一次", async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("echo.sessions.ad", JSON.stringify(["new", "old"])),
+  );
+  await page.route("**/v1/interviews/ad", (route) => {
+    const latest = route.request().headers().authorization === "Bearer new";
+    const created_at = new Date().toISOString();
+    return route.fulfill({
+      json: {
+        created_at,
+        ended_at: created_at,
+        main_count: 2,
+        questions: [
+          "如何决策？",
+          "依据是什么？",
+          "结果如何？",
+          "第二题？",
+          null,
+          null,
+        ],
+        answers: [
+          latest ? "最近回答" : "历史回答",
+          "依据 A & B",
+          "结果良好",
+          "第二题回答",
+        ].map((text) => ({ text, at: created_at })),
+      },
+    });
+  });
+  await page.goto("/projects/ad/live");
+  await page.getByLabel("历史访谈").selectOption("old");
+  await expect(page.getByText(/历史回答/)).toBeVisible();
+  await page.getByText("查看访谈结果").click();
+  await page.getByText("完整记录").click();
+  await expect(page.getByText("历史回答")).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await page.getByText("下载 Word").click();
+  const file = await downloading;
+  expect(file.suggestedFilename()).toMatch(/\.docx$/);
+  const { readFile } = await import("node:fs/promises");
+  const { ZipReader, TextWriter } = await import("@zip.js/zip.js");
+  const reader = new ZipReader(
+    new Uint8ArrayReader(await readFile(await file.path())),
+  );
+  const entry = (await reader.getEntries()).find(
+    (e) => e.filename === "word/document.xml",
+  )!;
+  if (entry.directory) throw Error("missing document");
+  const xml = await entry.getData(new TextWriter());
+  expect(xml).toMatch(
+    /AI 主问题 1.*历史回答.*AI 追问 1.*依据是什么？.*依据 A &amp; B.*AI 追问 2.*结果良好.*AI 主问题 2.*第二题回答/s,
+  );
+  await reader.close();
+  await page.goto("/");
+  await page.getByText("AD 领导力项目经验萃取").click();
+  await page.getByText("完整记录").click();
+  await expect(page.getByText("最近回答")).toBeVisible();
 });

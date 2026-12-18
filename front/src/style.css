@@ -662,3 +662,90 @@ button.primary:disabled {
 .conversation textarea {
   max-width: 660px;
 }
+
+.file button.primary {
+  padding: 5px 12px;
+  border-color: transparent;
+  background: var(--green);
+  white-space: nowrap;
+}
+.file button.primary:hover {
+  background: #185c50;
+}
+.file > svg + button {
+  flex: 0 1 auto;
+  max-width: max(140px, calc(100% - 370px));
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.liveSplit > * {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.liveSplit .orb {
+  width: 154px;
+  height: 154px;
+  margin: 36px auto 24px;
+  outline: 1px solid #bfded4;
+  outline-offset: 21px;
+}
+.liveSplit .dialogue {
+  margin-top: 12px;
+  max-height: 170px;
+  background: white;
+  border-radius: 10px;
+  padding: 4px 16px;
+}
+.liveSplit .dialogue h2 {
+  font-size: 16px;
+  line-height: 1.55;
+}
+.liveSplit textarea, .liveSplit .caption {
+  margin: 12px 0;
+}
+.liveSplit .voice footer {
+  margin-top: auto;
+  align-self: flex-end;
+}
+.recall {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.recall h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 16px;
+}
+.sourceList {
+  position: relative;
+  flex: 1 1 0;
+  height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.sourceList > div {
+  padding: 16px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  color: #53615d;
+}
+.sourceList [aria-current] {
+  background: #edf7f3;
+  color: var(--ink);
+}
+.sourceList > div {
+  line-height: 1.85;
+}
+.sourceList strong {
+  color: var(--green);
+}
+@media (max-width: 760px) {
+  .sourceList { flex: none; height: 280px; }
+}
